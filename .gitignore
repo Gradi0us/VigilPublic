@@ -1,0 +1,4 @@
+# APK phát hành qua GitHub Release (quá lớn cho in-tree), không commit nhị phân vào git
+apk/*.apk
+keystore.properties
+*.jks
