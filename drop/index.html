@@ -1091,6 +1091,42 @@
     transform: translateX(-50%) translateY(0);
   }
 
+  /* Subtle Viral Footer */
+  .drop-footer {
+    margin-top: auto;
+    padding-top: 28px;
+  }
+
+  .drop-footer-inner {
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--dim);
+    text-align: center;
+  }
+
+  .drop-footer-cta {
+    color: var(--teal);
+    font-weight: 600;
+    text-decoration: none;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--teal-soft);
+    border: 1px solid rgba(61, 194, 174, 0.24);
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+
+  .drop-footer-cta:hover {
+    background: rgba(61, 194, 174, 0.22);
+    border-color: rgba(61, 194, 174, 0.45);
+    color: var(--text);
+  }
+
   .hidden { display: none !important; }
 </style>
 </head>
@@ -1120,6 +1156,14 @@
 
   <!-- Main Dynamic Content -->
   <main id="mainView" style="flex:1;display:flex;flex-direction:column;"></main>
+
+  <!-- Subtle Viral Footer -->
+  <footer class="drop-footer">
+    <div class="drop-footer-inner">
+      <span id="dropFooterPrefix">Chia sẻ bằng Vigil Drop · </span>
+      <a href="../" class="drop-footer-cta" id="dropFooterCta">Tải app Vigil miễn phí →</a>
+    </div>
+  </footer>
 </div>
 
 <!-- Sticky Multi-Select Action Bar -->
@@ -1218,6 +1262,8 @@
       partyToastProgress: (idx, total) => `Đang gửi ảnh ${idx}/${total} vào ImageParty…`,
       partyToastDone: (ok, total) => `Đã gửi ${ok}/${total} ảnh vào phòng ImageParty!`,
       partyToastFail: 'Gửi ảnh vào ImageParty thất bại. Vui lòng thử lại.',
+      footerPrefix: 'Chia sẻ bằng Vigil Drop · ',
+      footerCta: 'Tải app Vigil miễn phí →',
     },
     en: {
       brandSub: 'Direct original-quality photo & file transfer',
@@ -1269,6 +1315,8 @@
       partyToastProgress: (idx, total) => `Uploading photo ${idx}/${total} to ImageParty…`,
       partyToastDone: (ok, total) => `Added ${ok}/${total} photos to ImageParty!`,
       partyToastFail: 'Failed to upload photos to ImageParty. Please try again.',
+      footerPrefix: 'Shared with Vigil Drop · ',
+      footerCta: 'Get Vigil App Free →',
     }
   };
 
@@ -1454,6 +1502,10 @@
     document.getElementById('langEn').classList.toggle('active-lang', state.lang === 'en');
     document.getElementById('selClearBtn').textContent = t().clearSel;
     document.getElementById('lbDownloadLabel').textContent = t().download;
+    const footerPrefixEl = document.getElementById('dropFooterPrefix');
+    const footerCtaEl = document.getElementById('dropFooterCta');
+    if (footerPrefixEl) footerPrefixEl.textContent = t().footerPrefix;
+    if (footerCtaEl) footerCtaEl.textContent = t().footerCta;
   }
 
   function getTabItems(tab = state.activeTab) {
