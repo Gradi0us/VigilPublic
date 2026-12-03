@@ -546,6 +546,82 @@
     background: var(--surface);
   }
 
+  .party-badge {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    max-width: calc(100% - 12px);
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: rgba(18, 20, 21, 0.82);
+    border: 1px solid rgba(61, 194, 174, 0.35);
+    backdrop-filter: blur(4px);
+    color: var(--teal);
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .party-bar {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: var(--teal-soft);
+    border: 1px solid rgba(61, 194, 174, 0.35);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+  }
+
+  .party-bar-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 200px;
+  }
+
+  .party-bar-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--teal);
+  }
+
+  .party-bar-sub {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .party-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    background: var(--teal);
+    color: #0D1615;
+    font-size: 13.5px;
+    font-weight: 700;
+    flex-shrink: 0;
+    transition: background 0.15s, transform 0.1s;
+  }
+
+  .party-btn:hover {
+    background: var(--teal-hover);
+  }
+
+  .party-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+  }
+
   .media-name {
     font-size: 12.5px;
     font-weight: 600;
@@ -1135,6 +1211,13 @@
       previewUnavailable: 'Không xem trước được',
       openOriginal: 'Tải tệp gốc',
       uploadingBanner: (done, total) => `Đang nhận tệp từ máy gửi (${done}/${total || '?'})…`,
+      partyTitle: 'ImageParty đang bật',
+      partySub: 'Mọi người trong phòng đều có thể gửi ảnh chung theo thời gian thực.',
+      partyAddBtn: '+ Gửi ảnh vào phòng (ImageParty)',
+      partyUploading: (idx, total) => `Đang gửi ảnh ${idx}/${total}…`,
+      partyToastProgress: (idx, total) => `Đang gửi ảnh ${idx}/${total} vào ImageParty…`,
+      partyToastDone: (ok, total) => `Đã gửi ${ok}/${total} ảnh vào phòng ImageParty!`,
+      partyToastFail: 'Gửi ảnh vào ImageParty thất bại. Vui lòng thử lại.',
     },
     en: {
       brandSub: 'Direct original-quality photo & file transfer',
@@ -1179,6 +1262,13 @@
       previewUnavailable: 'Preview unavailable',
       openOriginal: 'Download original',
       uploadingBanner: (done, total) => `Receiving files from host (${done}/${total || '?'})…`,
+      partyTitle: 'ImageParty Live',
+      partySub: 'Everyone in this room can upload photos to the shared gallery in real time.',
+      partyAddBtn: '+ Add Photos (ImageParty)',
+      partyUploading: (idx, total) => `Uploading ${idx}/${total}…`,
+      partyToastProgress: (idx, total) => `Uploading photo ${idx}/${total} to ImageParty…`,
+      partyToastDone: (ok, total) => `Added ${ok}/${total} photos to ImageParty!`,
+      partyToastFail: 'Failed to upload photos to ImageParty. Please try again.',
     }
   };
 
@@ -1287,9 +1377,13 @@
     expiresAtMs: 0,
     version: -1,
     uploading: false,
+    partyMode: false,
     totalCount: 0,
     initialRetryCount: 0,
     items: [],
+    partyItems: [],
+    uploadingParty: false,
+    partyUploadLabel: '',
     activeTab: 'PHOTO', // 'PHOTO' | 'VIDEO' | 'FILE'
     tabInitialized: false,
     selectedIds: new Set(),
@@ -1382,9 +1476,37 @@
     selectionBar.classList.add('visible');
   }
 
+  function dataUrlToBlob(dataUrl) {
+    const comma = dataUrl.indexOf(',');
+    if (comma < 0) throw new Error('Invalid data URL');
+    const header = dataUrl.slice(0, comma);
+    const mimeMatch = header.match(/^data:([^;]+);base64/i);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    const binStr = atob(dataUrl.slice(comma + 1));
+    const len = binStr.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = binStr.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
   async function downloadItem(item, silentToast = false) {
     if (!item || !item.wanUrl) return;
     if (!silentToast) showToast(t().toastStarted(item.name));
+    if (item.wanUrl.startsWith('data:')) {
+      try {
+        const blob = dataUrlToBlob(item.wanUrl);
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objUrl;
+        a.download = item.name || 'vigil-party-photo.jpg';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 60_000);
+        recordDownloadedFile(item.name);
+        return;
+      } catch (_) {}
+    }
     try {
       const res = await fetch(item.wanUrl, { mode: 'cors', credentials: 'omit' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1409,6 +1531,142 @@
       a.click();
       a.remove();
       recordDownloadedFile(item.name);
+    }
+  }
+
+  function compressImageToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const objUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          URL.revokeObjectURL(objUrl);
+          const encodeWithMaxEdge = (maxEdge, quality) => {
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (w > maxEdge || h > maxEdge) {
+              const scale = maxEdge / Math.max(w, h);
+              w = Math.max(1, Math.round(w * scale));
+              h = Math.max(1, Math.round(h * scale));
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            return canvas.toDataURL('image/jpeg', quality);
+          };
+          const LIMIT_BYTES = 680 * 1024;
+          let dataUrl = encodeWithMaxEdge(1600, 0.84);
+          if (dataUrl.length > LIMIT_BYTES) {
+            dataUrl = encodeWithMaxEdge(1600, 0.72);
+          }
+          if (dataUrl.length > LIMIT_BYTES) {
+            dataUrl = encodeWithMaxEdge(1280, 0.68);
+          }
+          if (dataUrl.length > 780 * 1024) {
+            dataUrl = encodeWithMaxEdge(1024, 0.62);
+          }
+          const comma = dataUrl.indexOf(',');
+          const estBytes = comma > 0 ? Math.round((dataUrl.length - comma - 1) * 0.75) : file.size;
+          resolve({ dataUrl, size: estBytes });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        reject(new Error('Image decode error'));
+      };
+      img.src = objUrl;
+    });
+  }
+
+  async function fetchPartyItemsOnce(roomCode) {
+    if (!roomCode) return [];
+    const url = `${FIRESTORE_BASE}${encodeURIComponent(roomCode)}/party_items?pageSize=100`;
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const docs = Array.isArray(data && data.documents) ? data.documents : [];
+      const out = [];
+      for (const doc of docs) {
+        const f = doc && doc.fields;
+        if (!f) continue;
+        const fallbackId = String(doc.name || '').split('/').pop() || '';
+        const rawId = (f.id && f.id.stringValue) || fallbackId;
+        const wanUrl = (f.wanUrl && f.wanUrl.stringValue) || '';
+        if (!rawId || !wanUrl) continue;
+        out.push({
+          id: `party_${rawId}`,
+          rawId,
+          name: (f.name && f.name.stringValue) || `party_${rawId}.jpg`,
+          mime: (f.mime && f.mime.stringValue) || 'image/jpeg',
+          size: f.size && f.size.integerValue ? Number(f.size.integerValue) : 0,
+          cat: 'PHOTO',
+          wanUrl,
+          senderName: (f.senderName && f.senderName.stringValue) || 'Guest',
+          senderId: (f.senderId && f.senderId.stringValue) || '',
+          createdAtMs: f.createdAtMs && f.createdAtMs.integerValue ? Number(f.createdAtMs.integerValue) : 0,
+          isParty: true,
+        });
+      }
+      out.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function uploadPartyFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => f && (!f.type || f.type.startsWith('image/')));
+    if (!files.length || !state.roomCode || state.uploadingParty) return;
+    state.uploadingParty = true;
+    let okCount = 0;
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        state.partyUploadLabel = t().partyUploading(i + 1, files.length);
+        showToast(t().partyToastProgress(i + 1, files.length));
+        render();
+        try {
+          const { dataUrl, size } = await compressImageToDataUrl(file);
+          const itemId = 'w_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+          const baseName = (file.name || `photo_${i + 1}.jpg`).replace(/\.[^.]+$/, '') + '.jpg';
+          const url = `${FIRESTORE_BASE}${encodeURIComponent(state.roomCode)}/party_items?documentId=${encodeURIComponent(itemId)}`;
+          const payload = {
+            fields: {
+              id: { stringValue: itemId },
+              name: { stringValue: baseName },
+              mime: { stringValue: 'image/jpeg' },
+              size: { integerValue: String(size) },
+              cat: { stringValue: 'PHOTO' },
+              wanUrl: { stringValue: dataUrl },
+              senderName: { stringValue: state.deviceName },
+              senderId: { stringValue: state.clientId },
+              createdAtMs: { integerValue: String(Date.now()) },
+            }
+          };
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+            body: JSON.stringify(payload),
+          });
+          if (res.ok) okCount++;
+        } catch (_) {}
+      }
+    } finally {
+      state.uploadingParty = false;
+      state.partyUploadLabel = '';
+      state.activeTab = 'PHOTO';
+      if (okCount > 0) {
+        showToast(t().partyToastDone(okCount, files.length));
+      } else {
+        showToast(t().partyToastFail);
+      }
+      await fetchRoomOnce(false);
+      render();
     }
   }
 
@@ -1528,6 +1786,7 @@
       const hostName = ((fields.hostName && fields.hostName.stringValue) || '').trim() || t().defaultHost;
       const version = fields.version && fields.version.integerValue ? Number(fields.version.integerValue) : 1;
       const uploading = Boolean(fields.uploading && fields.uploading.booleanValue === true);
+      const partyMode = Boolean(fields.partyMode && fields.partyMode.booleanValue === true);
       const totalCount = fields.totalCount && fields.totalCount.integerValue ? Number(fields.totalCount.integerValue) : 0;
 
       let rawItems = [];
@@ -1535,7 +1794,7 @@
         rawItems = JSON.parse((fields.itemsJson && fields.itemsJson.stringValue) || '[]');
       } catch (_) {}
 
-      const items = Array.isArray(rawItems)
+      const hostItems = Array.isArray(rawItems)
         ? rawItems.filter((it) => it && it.wanUrl).map((it, idx) => ({
             id: String(it.id || `item_${idx}`),
             name: String(it.name || `file_${idx}`),
@@ -1543,13 +1802,22 @@
             size: Number(it.size) || 0,
             cat: inferCategory(it),
             wanUrl: String(it.wanUrl),
+            senderName: '',
+            isParty: false,
           }))
         : [];
 
+      const partyItems = await fetchPartyItemsOnce(state.roomCode);
+      const items = [...hostItems, ...partyItems];
+
+      const prevPartySig = state.partyItems.map((p) => p.id).join(',');
+      const nextPartySig = partyItems.map((p) => p.id).join(',');
       const wasRoom = state.view === 'room';
       const versionChanged = version !== state.version ||
         items.length !== state.items.length ||
         uploading !== state.uploading ||
+        partyMode !== state.partyMode ||
+        prevPartySig !== nextPartySig ||
         totalCount !== state.totalCount;
 
       state.reconnecting = false;
@@ -1557,7 +1825,9 @@
       state.expiresAtMs = expiresAtMs;
       state.version = version;
       state.uploading = uploading;
+      state.partyMode = partyMode;
       state.totalCount = totalCount;
+      state.partyItems = partyItems;
       state.items = items;
 
       // Prune selection IDs that were removed by host
@@ -1613,11 +1883,15 @@
     state.roomCode = normalized;
     state.version = -1;
     state.uploading = false;
+    state.partyMode = false;
     state.totalCount = 0;
     state.initialRetryCount = 0;
     state.connectedAtMs = Date.now();
     state.downloadedFiles = [];
     state.items = [];
+    state.partyItems = [];
+    state.uploadingParty = false;
+    state.partyUploadLabel = '';
     state.selectedIds.clear();
     state.tabInitialized = false;
     state.reconnecting = false;
@@ -1672,7 +1946,8 @@
     const item = state.lightboxList[state.lightboxIndex];
     if (!item) return;
     document.getElementById('lbName').textContent = item.name;
-    document.getElementById('lbSub').textContent = `${state.lightboxIndex + 1} / ${state.lightboxList.length} · ${formatBytes(item.size)}`;
+    const senderSuffix = item.senderName ? ` · 📸 ${item.senderName}` : '';
+    document.getElementById('lbSub').textContent = `${state.lightboxIndex + 1} / ${state.lightboxList.length} · ${formatBytes(item.size)}${senderSuffix}`;
     document.getElementById('lbPrevBtn').classList.toggle('hidden', state.lightboxList.length <= 1);
     document.getElementById('lbNextBtn').classList.toggle('hidden', state.lightboxList.length <= 1);
 
@@ -1818,6 +2093,7 @@
               <button type="button" class="card-dl-btn" data-dl="${escapeHtml(item.id)}" aria-label="${escapeHtml(t().download)}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               </button>
+              ${item.senderName ? `<div class="party-badge">📸 ${escapeHtml(item.senderName)}</div>` : ''}
             </div>
             <div class="media-caption">
               <div class="media-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
@@ -1872,6 +2148,19 @@
         </div>
       </section>
 
+      ${state.partyMode ? `
+      <section class="party-bar">
+        <div class="party-bar-info">
+          <div class="party-bar-title">📸 ${escapeHtml(t().partyTitle)}</div>
+          <div class="party-bar-sub">${escapeHtml(t().partySub)}</div>
+        </div>
+        <input type="file" id="partyFileInput" accept="image/*" multiple class="hidden">
+        <button type="button" class="party-btn" id="partyAddBtn" ${state.uploadingParty ? 'disabled' : ''}>
+          <span>${escapeHtml(state.uploadingParty ? (state.partyUploadLabel || t().partyAddBtn) : t().partyAddBtn)}</span>
+        </button>
+      </section>
+      ` : ''}
+
       ${state.uploading ? `
       <div class="upload-banner" role="status">
         <div class="upload-spinner"></div>
@@ -1903,6 +2192,19 @@
 
     // Bind events
     document.getElementById('switchRoomBtn').addEventListener('click', goToEntry);
+
+    const partyBtn = document.getElementById('partyAddBtn');
+    const partyInput = document.getElementById('partyFileInput');
+    if (partyBtn && partyInput) {
+      partyBtn.addEventListener('click', () => partyInput.click());
+      partyInput.addEventListener('change', (e) => {
+        const files = e.target.files;
+        if (files && files.length > 0) {
+          uploadPartyFiles(files);
+        }
+        e.target.value = '';
+      });
+    }
 
     mainView.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2023,3 +2325,4 @@
 </script>
 </body>
 </html>
+
